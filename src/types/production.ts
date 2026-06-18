@@ -89,14 +89,18 @@ export interface MaintenanceOrder {
   faultLevel: FaultLevel;
   reporter: string;
   reportTime: string;
+  status: MaintenanceStatus;
   assignee?: string;
   assigneeName?: string;
-  status: MaintenanceStatus;
+  maintenancePerson?: string;
+  processTime?: string;
+  completeTime?: string;
   repairContent?: string;
   repairStartTime?: string;
   repairEndTime?: string;
   spareParts?: string;
   cost?: number;
+  remark?: string;
 }
 
 export const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {

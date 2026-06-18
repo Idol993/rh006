@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Play, Pause, Square, AlertCircle, QrCode, X, Send } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Play, Pause, Square, AlertCircle, QrCode, X, Send, ArrowRight } from 'lucide-react';
 import StatusBadge from '@/components/business/StatusBadge';
 import GaugeChart from '@/components/business/GaugeChart';
 import { useProductionStore } from '@/store/productionStore';
@@ -8,6 +9,7 @@ import { faultLevelLabels, type FaultLevel } from '@/types/production';
 import { cn } from '@/utils/format';
 
 export default function WorkStation() {
+  const navigate = useNavigate();
   const { user } = useAuthStore();
   const {
     workOrders,
@@ -31,6 +33,8 @@ export default function WorkStation() {
     faultDescription: '',
     faultLevel: 'minor' as FaultLevel,
   });
+
+  const [showFaultSuccess, setShowFaultSuccess] = useState<{ orderNo: string; orderId: string } | null>(null);
 
   const myWorkOrders = workOrders.filter(
     (wo) => wo.operatorId === user?.id || wo.status === 'ready' || wo.status === 'running'
@@ -129,7 +133,7 @@ export default function WorkStation() {
       return;
     }
 
-    createMaintenanceOrder({
+    const newMO = createMaintenanceOrder({
       equipmentId: currentEquipment.id,
       equipmentName: currentEquipment.equipmentName,
       workshop: currentEquipment.workshop,
@@ -141,8 +145,16 @@ export default function WorkStation() {
 
     setFaultForm({ faultType: '', faultDescription: '', faultLevel: 'minor' });
     setShowFaultModal(false);
+    setShowFaultSuccess({ orderNo: newMO.orderNo, orderId: newMO.id });
+  };
 
-    alert('报修成功！维修工单已创建，设备科将尽快处理。');
+  const goToMaintenance = () => {
+    if (showFaultSuccess) {
+      navigate('/execution/maintenance', {
+        state: { highlightId: showFaultSuccess.orderId },
+      });
+    }
+    setShowFaultSuccess(null);
   };
 
   return (
@@ -618,6 +630,37 @@ export default function WorkStation() {
               >
                 <Send className="w-4 h-4" />
                 提交报修
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showFaultSuccess && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="mes-card w-[440px] max-w-[90vw] p-6 animate-fade-in text-center">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-mes-success/15 flex items-center justify-center">
+              <svg className="w-8 h-8 text-mes-success" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+            <h3 className="text-xl font-bold text-mes-text mb-2">报修提交成功</h3>
+            <p className="text-mes-text-secondary mb-1">维修工单已创建，设备科将尽快处理</p>
+            <p className="mono-text text-mes-primary text-sm mb-6">工单号: {showFaultSuccess.orderNo}</p>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowFaultSuccess(null)}
+                className="flex-1 py-2.5 bg-mes-bg-lighter text-mes-text-secondary rounded-lg hover:bg-mes-bg-lighter/80 transition-colors"
+              >
+                继续工作
+              </button>
+              <button
+                onClick={goToMaintenance}
+                className="flex-1 py-2.5 bg-mes-primary text-white rounded-lg hover:bg-mes-primary-dark transition-colors flex items-center justify-center gap-2"
+              >
+                查看工单
+                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>

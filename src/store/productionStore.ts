@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import type { WorkOrder, Equipment, MaintenanceOrder, EquipmentRealtimeData } from '@/types/production';
 import {
   mockWorkOrders,
@@ -6,6 +7,16 @@ import {
   mockMaintenanceOrders,
   generateRealtimeData,
 } from '@/services/mock/production';
+
+interface NewMaintenanceOrderInput {
+  equipmentId: string;
+  equipmentName: string;
+  workshop: string;
+  faultType: string;
+  faultDescription: string;
+  faultLevel: 'minor' | 'major' | 'critical';
+  reporter: string;
+}
 
 interface ProductionState {
   workOrders: WorkOrder[];
@@ -26,125 +37,151 @@ interface ProductionState {
   pauseWorkOrder: (id: string) => void;
   completeWorkOrder: (id: string, completedQty: number, defectQty: number) => void;
   addWorkOrder: (wo: Omit<WorkOrder, 'id' | 'createTime'>) => void;
-  createMaintenanceOrder: (data: Omit<MaintenanceOrder, 'id' | 'orderNo' | 'reportTime' | 'status'>) => void;
+  createMaintenanceOrder: (data: NewMaintenanceOrderInput) => MaintenanceOrder;
   updateMaintenanceOrder: (id: string, updates: Partial<MaintenanceOrder>) => void;
   getRunningWorkOrders: () => WorkOrder[];
   getEquipmentStats: () => { running: number; idle: number; maintenance: number; fault: number };
 }
 
-export const useProductionStore = create<ProductionState>((set, get) => ({
-  workOrders: mockWorkOrders,
-  equipments: mockEquipments,
-  maintenanceOrders: mockMaintenanceOrders,
-  realtimeData: {},
-  selectedWorkOrder: null,
-  selectedEquipment: null,
-  loading: false,
+let mtSequence = 0;
 
-  fetchWorkOrders: () => {
-    set({ loading: true });
-    set({ workOrders: mockWorkOrders, loading: false });
-  },
+export const useProductionStore = create<ProductionState>()(
+  persist(
+    (set, get) => ({
+      workOrders: mockWorkOrders,
+      equipments: mockEquipments,
+      maintenanceOrders: mockMaintenanceOrders,
+      realtimeData: {},
+      selectedWorkOrder: null,
+      selectedEquipment: null,
+      loading: false,
 
-  fetchEquipments: () => {
-    set({ equipments: mockEquipments });
-  },
+      fetchWorkOrders: () => {
+        set({ loading: true });
+        set({ workOrders: mockWorkOrders, loading: false });
+      },
 
-  fetchMaintenanceOrders: () => {
-    set({ maintenanceOrders: mockMaintenanceOrders });
-  },
+      fetchEquipments: () => {
+        set({ equipments: mockEquipments });
+      },
 
-  setSelectedWorkOrder: (wo) => set({ selectedWorkOrder: wo }),
-  setSelectedEquipment: (eq) => set({ selectedEquipment: eq }),
+      fetchMaintenanceOrders: () => {
+        set({ maintenanceOrders: mockMaintenanceOrders });
+      },
 
-  updateRealtimeData: () => {
-    const { equipments } = get();
-    const realtimeData: Record<string, EquipmentRealtimeData> = {};
-    equipments.forEach((eq) => {
-      realtimeData[eq.id] = generateRealtimeData(eq);
-    });
-    set({ realtimeData });
-  },
+      setSelectedWorkOrder: (wo) => set({ selectedWorkOrder: wo }),
+      setSelectedEquipment: (eq) => set({ selectedEquipment: eq }),
 
-  startWorkOrder: (id, operatorId, operatorName) => {
-    set((state) => ({
-      workOrders: state.workOrders.map((wo) =>
-        wo.id === id
-          ? {
-              ...wo,
-              status: 'running',
-              operatorId,
-              operatorName,
-              actualStartTime: new Date().toISOString(),
-            }
-          : wo
-      ),
-    }));
-  },
+      updateRealtimeData: () => {
+        const { equipments } = get();
+        const realtimeData: Record<string, EquipmentRealtimeData> = {};
+        equipments.forEach((eq) => {
+          realtimeData[eq.id] = generateRealtimeData(eq);
+        });
+        set({ realtimeData });
+      },
 
-  pauseWorkOrder: (id) => {
-    set((state) => ({
-      workOrders: state.workOrders.map((wo) =>
-        wo.id === id ? { ...wo, status: 'paused' } : wo
-      ),
-    }));
-  },
+      startWorkOrder: (id, operatorId, operatorName) => {
+        set((state) => ({
+          workOrders: state.workOrders.map((wo) =>
+            wo.id === id
+              ? {
+                  ...wo,
+                  status: 'running',
+                  operatorId,
+                  operatorName,
+                  actualStartTime: new Date().toISOString(),
+                }
+              : wo
+          ),
+        }));
+      },
 
-  completeWorkOrder: (id, completedQty, defectQty) => {
-    set((state) => ({
-      workOrders: state.workOrders.map((wo) =>
-        wo.id === id
-          ? {
-              ...wo,
-              status: 'completed',
-              completedQuantity: completedQty,
-              defectQuantity: defectQty,
-              actualEndTime: new Date().toISOString(),
-            }
-          : wo
-      ),
-    }));
-  },
+      pauseWorkOrder: (id) => {
+        set((state) => ({
+          workOrders: state.workOrders.map((wo) =>
+            wo.id === id ? { ...wo, status: 'paused' } : wo
+          ),
+        }));
+      },
 
-  addWorkOrder: (wo) => {
-    const newWO: WorkOrder = {
-      ...wo,
-      id: `WO${Date.now()}`,
-      createTime: new Date().toISOString(),
-    };
-    set((state) => ({ workOrders: [newWO, ...state.workOrders] }));
-  },
+      completeWorkOrder: (id, completedQty, defectQty) => {
+        set((state) => ({
+          workOrders: state.workOrders.map((wo) =>
+            wo.id === id
+              ? {
+                  ...wo,
+                  status: 'completed',
+                  completedQuantity: completedQty,
+                  defectQuantity: defectQty,
+                  actualEndTime: new Date().toISOString(),
+                }
+              : wo
+          ),
+        }));
+      },
 
-  createMaintenanceOrder: (data) => {
-    const newOrder: MaintenanceOrder = {
-      ...data,
-      id: `MT${Date.now()}`,
-      orderNo: `MT-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(Date.now()).slice(-4)}`,
-      reportTime: new Date().toISOString(),
-      status: 'pending',
-    };
-    set((state) => ({ maintenanceOrders: [newOrder, ...state.maintenanceOrders] }));
-  },
+      addWorkOrder: (wo) => {
+        const newWO: WorkOrder = {
+          ...wo,
+          id: `WO${Date.now()}`,
+          createTime: new Date().toISOString(),
+        };
+        set((state) => ({ workOrders: [newWO, ...state.workOrders] }));
+      },
 
-  updateMaintenanceOrder: (id, updates) => {
-    set((state) => ({
-      maintenanceOrders: state.maintenanceOrders.map((mo) =>
-        mo.id === id ? { ...mo, ...updates } : mo
-      ),
-    }));
-  },
+      createMaintenanceOrder: (data) => {
+        mtSequence += 1;
+        const now = new Date();
+        const timestamp = now.getTime();
+        const pad4 = (n: number) => String(n).padStart(4, '0');
+        const pad2 = (n: number) => String(n).padStart(2, '0');
 
-  getRunningWorkOrders: () => {
-    return get().workOrders.filter((wo) => wo.status === 'running');
-  },
+        const newOrder: MaintenanceOrder = {
+          ...data,
+          id: `MT-${timestamp}-${mtSequence}`,
+          orderNo: `MT-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad4(
+            Math.floor((timestamp / 1000) % 10000) + mtSequence
+          )}`,
+          reportTime: now.toISOString(),
+          status: 'pending',
+        };
 
-  getEquipmentStats: () => {
-    const { equipments } = get();
-    return {
-      running: equipments.filter((e) => e.status === 'running').length,
-      idle: equipments.filter((e) => e.status === 'idle').length,
-      maintenance: equipments.filter((e) => e.status === 'maintenance').length,
-      fault: equipments.filter((e) => e.status === 'fault').length,
-    };
-  },
-}));
+        set((state) => ({
+          maintenanceOrders: [newOrder, ...state.maintenanceOrders],
+        }));
+
+        return newOrder;
+      },
+
+      updateMaintenanceOrder: (id, updates) => {
+        set((state) => ({
+          maintenanceOrders: state.maintenanceOrders.map((mo) =>
+            mo.id === id ? { ...mo, ...updates } : mo
+          ),
+        }));
+      },
+
+      getRunningWorkOrders: () => {
+        return get().workOrders.filter((wo) => wo.status === 'running');
+      },
+
+      getEquipmentStats: () => {
+        const { equipments } = get();
+        return {
+          running: equipments.filter((e) => e.status === 'running').length,
+          idle: equipments.filter((e) => e.status === 'idle').length,
+          maintenance: equipments.filter((e) => e.status === 'maintenance').length,
+          fault: equipments.filter((e) => e.status === 'fault').length,
+        };
+      },
+    }),
+    {
+      name: 'mes-production-storage',
+      partialize: (state) => ({
+        workOrders: state.workOrders,
+        maintenanceOrders: state.maintenanceOrders,
+      }),
+    }
+  )
+);
