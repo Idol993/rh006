@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { DollarSign, TrendingUp, Package, BarChart2, PieChart, Calendar } from 'lucide-react';
 import DataCard from '@/components/business/DataCard';
@@ -7,10 +7,10 @@ import { cn, formatCurrency, formatNumber } from '@/utils/format';
 
 export default function CostAccounting() {
   const [period, setPeriod] = useState<'month' | 'quarter' | 'year'>('month');
-  const costSummary = getCostSummary(period);
-  const productProfit = getProductProfit();
-  const workshopCosts = getWorkshopCosts();
-  const costTrend = getCostTrend(6);
+  const costSummary = useMemo(() => getCostSummary(period), [period]);
+  const productProfit = useMemo(() => getProductProfit(), []);
+  const workshopCosts = useMemo(() => getWorkshopCosts(), []);
+  const costTrend = useMemo(() => getCostTrend(6), []);
 
   const costPieOption = {
     backgroundColor: 'transparent',

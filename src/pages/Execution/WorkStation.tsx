@@ -1,18 +1,36 @@
 import { useState, useEffect } from 'react';
-import { Play, Pause, Square, AlertCircle, QrCode, Clock, Package, Settings } from 'lucide-react';
+import { Play, Pause, Square, AlertCircle, QrCode, X, Send } from 'lucide-react';
 import StatusBadge from '@/components/business/StatusBadge';
 import GaugeChart from '@/components/business/GaugeChart';
 import { useProductionStore } from '@/store/productionStore';
 import { useAuthStore } from '@/store/authStore';
-import { cn, formatDateTime } from '@/utils/format';
+import { faultLevelLabels, type FaultLevel } from '@/types/production';
+import { cn } from '@/utils/format';
 
 export default function WorkStation() {
   const { user } = useAuthStore();
-  const { workOrders, realtimeData, equipments, startWorkOrder, pauseWorkOrder, completeWorkOrder, updateRealtimeData } = useProductionStore();
+  const {
+    workOrders,
+    realtimeData,
+    equipments,
+    startWorkOrder,
+    pauseWorkOrder,
+    completeWorkOrder,
+    updateRealtimeData,
+    createMaintenanceOrder,
+  } = useProductionStore();
   const [selectedWO, setSelectedWO] = useState<string | null>(null);
   const [showQRScanner, setShowQRScanner] = useState(false);
+  const [showFaultModal, setShowFaultModal] = useState(false);
   const [completedQty, setCompletedQty] = useState(0);
   const [defectQty, setDefectQty] = useState(0);
+  const [scanInput, setScanInput] = useState('');
+  const [scanMessage, setScanMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [faultForm, setFaultForm] = useState({
+    faultType: '',
+    faultDescription: '',
+    faultLevel: 'minor' as FaultLevel,
+  });
 
   const myWorkOrders = workOrders.filter(
     (wo) => wo.operatorId === user?.id || wo.status === 'ready' || wo.status === 'running'
@@ -60,6 +78,73 @@ export default function WorkStation() {
     }
   };
 
+  const handleScanConfirm = () => {
+    if (!scanInput.trim()) {
+      setScanMessage({ type: 'error', text: '请输入工单号' });
+      return;
+    }
+
+    const trimmedInput = scanInput.trim().toUpperCase();
+    const foundWO = workOrders.find(
+      (wo) =>
+        wo.workOrderNo.toUpperCase() === trimmedInput ||
+        wo.workOrderNo.toUpperCase().includes(trimmedInput)
+    );
+
+    if (!foundWO) {
+      setScanMessage({ type: 'error', text: `未找到工单: ${scanInput}` });
+      return;
+    }
+
+    setSelectedWO(foundWO.id);
+    setScanMessage({ type: 'success', text: `已找到工单: ${foundWO.workOrderNo} - ${foundWO.productName}` });
+
+    if (foundWO.status === 'ready' && user) {
+      setTimeout(() => {
+        startWorkOrder(foundWO.id, user.id, user.name);
+        setScanMessage({ type: 'success', text: `工单已开工: ${foundWO.workOrderNo}` });
+        setTimeout(() => {
+          setShowQRScanner(false);
+          setScanInput('');
+          setScanMessage(null);
+        }, 800);
+      }, 500);
+    } else {
+      setTimeout(() => {
+        setShowQRScanner(false);
+        setScanInput('');
+        setScanMessage(null);
+      }, 1000);
+    }
+  };
+
+  const handleSubmitFault = () => {
+    if (!currentEquipment) return;
+    if (!faultForm.faultType.trim()) {
+      alert('请填写故障类型');
+      return;
+    }
+    if (!faultForm.faultDescription.trim()) {
+      alert('请填写故障描述');
+      return;
+    }
+
+    createMaintenanceOrder({
+      equipmentId: currentEquipment.id,
+      equipmentName: currentEquipment.equipmentName,
+      workshop: currentEquipment.workshop,
+      faultType: faultForm.faultType,
+      faultDescription: faultForm.faultDescription,
+      faultLevel: faultForm.faultLevel,
+      reporter: user?.name || '未知',
+    });
+
+    setFaultForm({ faultType: '', faultDescription: '', faultLevel: 'minor' });
+    setShowFaultModal(false);
+
+    alert('报修成功！维修工单已创建，设备科将尽快处理。');
+  };
+
   return (
     <div className="h-full flex flex-col">
       <div className="flex items-center justify-between mb-6">
@@ -73,7 +158,7 @@ export default function WorkStation() {
             <div className="text-sm text-mes-text-muted">{user?.employeeNo}</div>
           </div>
           <button
-            onClick={() => setShowQRScanner(!showQRScanner)}
+            onClick={() => setShowQRScanner(true)}
             className="mes-btn-primary flex items-center gap-2"
           >
             <QrCode className="w-4 h-4" />
@@ -106,17 +191,16 @@ export default function WorkStation() {
                   {wo.processName} · {wo.equipmentName}
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-mes-text-muted">
-                    数量: {wo.quantity}件
-                  </span>
+                  <span className="text-mes-text-muted">数量: {wo.quantity}件</span>
                   {wo.status === 'running' && (
-                    <span className="text-mes-success">
-                      已完成: {wo.completedQuantity}
-                    </span>
+                    <span className="text-mes-success">已完成: {wo.completedQuantity}</span>
                   )}
                 </div>
               </div>
             ))}
+            {myWorkOrders.length === 0 && (
+              <div className="text-center text-mes-text-muted py-8">暂无工单</div>
+            )}
           </div>
         </div>
 
@@ -175,7 +259,7 @@ export default function WorkStation() {
                   <div>
                     <span className="text-mes-text-muted">剩余: </span>
                     <span className="text-mes-text font-medium">
-                      {currentWO.quantity - completedQty - defectQty}件
+                      {Math.max(0, currentWO.quantity - completedQty - defectQty)}件
                     </span>
                   </div>
                 </div>
@@ -237,15 +321,20 @@ export default function WorkStation() {
                     继续
                   </button>
                 )}
-                <button className="px-4 py-3 bg-mes-danger/20 text-mes-danger border border-mes-danger/30 rounded-lg hover:bg-mes-danger/30 transition-colors flex items-center gap-2">
+                <button
+                  onClick={() => setShowFaultModal(true)}
+                  disabled={!currentEquipment}
+                  className="px-4 py-3 bg-mes-danger/20 text-mes-danger border border-mes-danger/30 rounded-lg hover:bg-mes-danger/30 transition-colors flex items-center gap-2 disabled:opacity-50"
+                >
                   <AlertCircle className="w-5 h-5" />
                   异常
                 </button>
               </div>
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-mes-text-muted">
-              请选择工单开始生产
+            <div className="flex-1 flex flex-col items-center justify-center text-mes-text-muted">
+              <QrCode className="w-16 h-16 mb-4 opacity-50" />
+              <p>请扫码或选择工单开始生产</p>
             </div>
           )}
         </div>
@@ -307,7 +396,7 @@ export default function WorkStation() {
                   <div className="flex items-center justify-between">
                     <span className="text-mes-text-muted text-sm">电压</span>
                     <span className="text-mes-text font-mono font-medium">
-                      {currentRealtime.voltage?.toFixed(1)} V
+                      {Number(currentRealtime.voltage).toFixed(1)} V
                     </span>
                   </div>
                 </div>
@@ -320,6 +409,220 @@ export default function WorkStation() {
           )}
         </div>
       </div>
+
+      {showQRScanner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="mes-card w-[480px] max-w-[90vw] p-6 animate-fade-in">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-xl font-bold text-mes-text flex items-center gap-2">
+                <QrCode className="w-6 h-6 text-mes-primary" />
+                扫码录入
+              </h3>
+              <button
+                onClick={() => {
+                  setShowQRScanner(false);
+                  setScanInput('');
+                  setScanMessage(null);
+                }}
+                className="p-2 text-mes-text-secondary hover:text-mes-text hover:bg-mes-bg-lighter rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mb-6 p-6 bg-mes-bg rounded-lg border-2 border-dashed border-mes-border flex flex-col items-center justify-center">
+              <div className="w-32 h-32 mb-4 bg-mes-bg-lighter rounded-lg flex items-center justify-center">
+                <QrCode className="w-20 h-20 text-mes-primary opacity-60" />
+              </div>
+              <p className="text-sm text-mes-text-secondary">扫描工单号二维码或手动输入</p>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-sm text-mes-text-secondary mb-2">工单号</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={scanInput}
+                  onChange={(e) => setScanInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleScanConfirm()}
+                  placeholder="请输入或扫描工单号，如: WO-20250618-002"
+                  className="mes-input flex-1"
+                  autoFocus
+                />
+              </div>
+              <p className="text-xs text-mes-text-muted mt-2">
+                提示: 就绪状态的工单，扫码确认后会自动开工
+              </p>
+            </div>
+
+            {scanMessage && (
+              <div
+                className={cn(
+                  'mb-4 p-3 rounded-lg text-sm',
+                  scanMessage.type === 'success'
+                    ? 'bg-mes-success/10 text-mes-success border border-mes-success/30'
+                    : 'bg-mes-danger/10 text-mes-danger border border-mes-danger/30'
+                )}
+              >
+                {scanMessage.text}
+              </div>
+            )}
+
+            <div className="mb-4">
+              <p className="text-xs text-mes-text-muted mb-2">快速选择工单:</p>
+              <div className="flex flex-wrap gap-2">
+                {myWorkOrders.slice(0, 5).map((wo) => (
+                  <button
+                    key={wo.id}
+                    onClick={() => setScanInput(wo.workOrderNo)}
+                    className="text-xs px-3 py-1.5 bg-mes-bg border border-mes-border rounded text-mes-text-secondary hover:text-mes-primary hover:border-mes-primary/50 transition-colors"
+                  >
+                    {wo.workOrderNo}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowQRScanner(false);
+                  setScanInput('');
+                  setScanMessage(null);
+                }}
+                className="flex-1 py-2.5 bg-mes-bg-lighter text-mes-text-secondary rounded-lg hover:bg-mes-bg-lighter/80 transition-colors"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleScanConfirm}
+                className="flex-1 py-2.5 bg-mes-primary text-white rounded-lg hover:bg-mes-primary-dark transition-colors flex items-center justify-center gap-2"
+              >
+                <Send className="w-4 h-4" />
+                确认
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showFaultModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="mes-card w-[480px] max-w-[90vw] p-6 animate-fade-in">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-xl font-bold text-mes-text flex items-center gap-2">
+                <AlertCircle className="w-6 h-6 text-mes-danger" />
+                设备异常报修
+              </h3>
+              <button
+                onClick={() => setShowFaultModal(false)}
+                className="p-2 text-mes-text-secondary hover:text-mes-text hover:bg-mes-bg-lighter rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {currentEquipment && (
+              <div className="mb-6 p-4 bg-mes-bg rounded-lg border border-mes-border/50">
+                <div className="text-xs text-mes-text-muted mb-1">报修设备</div>
+                <div className="text-mes-text font-medium">
+                  {currentEquipment.equipmentName}
+                  <span className="text-mes-text-muted ml-2 text-sm">{currentEquipment.equipmentNo}</span>
+                </div>
+                <div className="text-xs text-mes-text-muted mt-1">{currentEquipment.workshop} - {currentEquipment.location}</div>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm text-mes-text-secondary mb-2">
+                  故障类型 <span className="text-mes-danger">*</span>
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {['主轴故障', '电气故障', '冷却系统', '刀塔故障', '传感器异常', '机械故障'].map((type) => (
+                    <button
+                      key={type}
+                      onClick={() => setFaultForm((f) => ({ ...f, faultType: type }))}
+                      className={cn(
+                        'py-2 px-3 text-xs rounded-lg border transition-colors',
+                        faultForm.faultType === type
+                          ? 'border-mes-primary bg-mes-primary/10 text-mes-primary'
+                          : 'border-mes-border text-mes-text-secondary hover:border-mes-primary/50'
+                      )}
+                    >
+                      {type}
+                    </button>
+                  ))}
+                </div>
+                {!faultForm.faultType && (
+                  <input
+                    type="text"
+                    value={faultForm.faultType}
+                    onChange={(e) => setFaultForm((f) => ({ ...f, faultType: e.target.value }))}
+                    placeholder="或手动输入故障类型"
+                    className="mes-input w-full mt-2 text-sm"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm text-mes-text-secondary mb-2">
+                  故障等级 <span className="text-mes-danger">*</span>
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(Object.entries(faultLevelLabels) as [FaultLevel, string][]).map(([level, label]) => (
+                    <button
+                      key={level}
+                      onClick={() => setFaultForm((f) => ({ ...f, faultLevel: level }))}
+                      className={cn(
+                        'py-2.5 text-sm rounded-lg border transition-colors font-medium',
+                        faultForm.faultLevel === level && level === 'critical'
+                          ? 'border-mes-danger bg-mes-danger/10 text-mes-danger'
+                          : faultForm.faultLevel === level && level === 'major'
+                          ? 'border-mes-warning bg-mes-warning/10 text-mes-warning'
+                          : faultForm.faultLevel === level
+                          ? 'border-mes-info bg-mes-info/10 text-mes-info'
+                          : 'border-mes-border text-mes-text-secondary hover:border-mes-border-light'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm text-mes-text-secondary mb-2">
+                  故障描述 <span className="text-mes-danger">*</span>
+                </label>
+                <textarea
+                  value={faultForm.faultDescription}
+                  onChange={(e) => setFaultForm((f) => ({ ...f, faultDescription: e.target.value }))}
+                  placeholder="请详细描述故障现象、报警信息、异常参数等"
+                  rows={4}
+                  className="mes-input resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => setShowFaultModal(false)}
+                className="flex-1 py-2.5 bg-mes-bg-lighter text-mes-text-secondary rounded-lg hover:bg-mes-bg-lighter/80 transition-colors"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSubmitFault}
+                className="flex-1 py-2.5 bg-mes-danger text-white rounded-lg hover:bg-mes-danger/90 transition-colors flex items-center justify-center gap-2"
+              >
+                <Send className="w-4 h-4" />
+                提交报修
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

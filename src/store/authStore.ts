@@ -59,6 +59,8 @@ const rolePermissions: Record<UserRole, string[]> = {
   factoryManager: ['*'],
 };
 
+export const ROLE_PERMISSIONS = rolePermissions;
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({

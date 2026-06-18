@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { TrendingUp, DollarSign, Package, BarChart2, PieChart } from 'lucide-react';
 import DataCard from '@/components/business/DataCard';
@@ -7,10 +7,10 @@ import { cn, formatCurrency } from '@/utils/format';
 
 export default function ProfitAnalysis() {
   const [period, setPeriod] = useState<'month' | 'quarter' | 'year'>('month');
-  const costSummary = getCostSummary(period);
-  const productProfit = getProductProfit();
-  const workshopCosts = getWorkshopCosts();
-  const costTrend = getCostTrend(12);
+  const costSummary = useMemo(() => getCostSummary(period), [period]);
+  const productProfit = useMemo(() => getProductProfit(), []);
+  const workshopCosts = useMemo(() => getWorkshopCosts(), []);
+  const costTrend = useMemo(() => getCostTrend(12), []);
 
   const profitRankOption = {
     backgroundColor: 'transparent',
