@@ -1,0 +1,154 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+}
+
+body {
+  font-family: 'Noto Sans SC', system-ui, sans-serif;
+  background-color: #0F172A;
+  color: #F1F5F9;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.mono-text {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+}
+
+@layer components {
+  .mes-card {
+    @apply bg-mes-bg-light border border-mes-border rounded-lg shadow-mes-card backdrop-blur-sm;
+  }
+
+  .mes-card-hover {
+    @apply hover:border-mes-primary/50 hover:shadow-mes-glow transition-all duration-300;
+  }
+
+  .mes-btn {
+    @apply px-4 py-2 rounded-md font-medium transition-all duration-200 cursor-pointer border border-transparent;
+  }
+
+  .mes-btn-primary {
+    @apply mes-btn bg-mes-primary hover:bg-mes-primary-dark text-white;
+  }
+
+  .mes-btn-success {
+    @apply mes-btn bg-mes-success hover:bg-mes-success/90 text-white;
+  }
+
+  .mes-btn-warning {
+    @apply mes-btn bg-mes-warning hover:bg-mes-warning/90 text-white;
+  }
+
+  .mes-btn-danger {
+    @apply mes-btn bg-mes-danger hover:bg-mes-danger/90 text-white;
+  }
+
+  .mes-btn-outline {
+    @apply mes-btn border border-mes-border-light text-mes-text hover:border-mes-primary hover:text-mes-primary;
+  }
+
+  .mes-input {
+    @apply w-full px-3 py-2 bg-mes-bg border border-mes-border rounded-md text-mes-text placeholder-mes-text-muted focus:outline-none focus:border-mes-primary focus:ring-1 focus:ring-mes-primary/50 transition-colors;
+  }
+
+  .mes-select {
+    @apply w-full px-3 py-2 bg-mes-bg border border-mes-border rounded-md text-mes-text focus:outline-none focus:border-mes-primary focus:ring-1 focus:ring-mes-primary/50 transition-colors appearance-none cursor-pointer;
+  }
+
+  .mes-table {
+    @apply w-full border-collapse;
+  }
+
+  .mes-table th {
+    @apply px-4 py-3 text-left text-sm font-medium text-mes-text-secondary bg-mes-bg-lighter/50 border-b border-mes-border;
+  }
+
+  .mes-table td {
+    @apply px-4 py-3 text-sm text-mes-text border-b border-mes-border/50;
+  }
+
+  .mes-table tr:hover td {
+    @apply bg-mes-bg-lighter/30;
+  }
+
+  .status-badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  .status-running {
+    @apply status-badge bg-mes-success/20 text-mes-success border border-mes-success/30;
+  }
+
+  .status-idle {
+    @apply status-badge bg-mes-text-muted/20 text-mes-text-secondary border border-mes-text-muted/30;
+  }
+
+  .status-fault {
+    @apply status-badge bg-mes-danger/20 text-mes-danger border border-mes-danger/30;
+  }
+
+  .status-pending {
+    @apply status-badge bg-mes-warning/20 text-mes-warning border border-mes-warning/30;
+  }
+
+  .status-completed {
+    @apply status-badge bg-mes-success/20 text-mes-success border border-mes-success/30;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: #1E293B;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 3px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #64748B;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.pulse-ring {
+  animation: pulse-ring 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.data-glow {
+  text-shadow: 0 0 10px currentColor;
+}
+
+.grid-bg {
+  background-image: 
+    linear-gradient(rgba(59, 130, 246, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59, 130, 246, 0.05) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
